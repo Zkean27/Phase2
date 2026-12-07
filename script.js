@@ -1,28 +1,11 @@
-const video = document.getElementById("camera-view");
+const video =
+    document.getElementById("camera-view");
 
 const displayCanvas =
     document.getElementById("display-canvas");
 
 const displayCtx =
     displayCanvas.getContext("2d");
-
-const captureCanvas =
-    document.getElementById("capture-canvas");
-
-const captureCtx =
-    captureCanvas.getContext("2d");
-
-/*
-====================
-TRAIL CANVAS
-====================
-*/
-
-const trailCanvas =
-    document.createElement("canvas");
-
-const trailCtx =
-    trailCanvas.getContext("2d");
 
 const grainCanvas =
     document.getElementById("grain-canvas");
@@ -44,6 +27,9 @@ const controlsToggle =
 
 const controlsContent =
     document.getElementById("controls-content");
+
+const memorySlider =
+    document.getElementById("memory-slider");
 
 const visibilitySlider =
     document.getElementById("visibility-slider");
@@ -68,11 +54,15 @@ let countdownInterval = null;
 
 let captureInterval = null;
 
-let previousFrame = null;
-
-let ghostVisibility = 0.75;
-let ghostBlur = 8;
 let grainAmount = 20;
+
+/*
+LONG EXPOSURE SETTINGS
+*/
+
+let exposureStrength = 0.05;
+let exposureBlur = 8;
+let persistence = 0.97;
 
 /*
 ====================
@@ -80,12 +70,25 @@ SLIDERS
 ====================
 */
 
+memorySlider.addEventListener(
+    "input",
+    () => {
+
+        const value =
+            parseInt(memorySlider.value);
+
+        persistence =
+            0.90 + (value / 100) * 0.09;
+
+    }
+);
+
 visibilitySlider.addEventListener(
     "input",
     () => {
 
-        ghostVisibility =
-            visibilitySlider.value / 100;
+        exposureStrength =
+            (visibilitySlider.value / 100) * 0.15;
 
     }
 );
@@ -94,10 +97,8 @@ blurSlider.addEventListener(
     "input",
     () => {
 
-        ghostBlur =
-            parseInt(
-                blurSlider.value
-            );
+        exposureBlur =
+            parseInt(blurSlider.value);
 
     }
 );
@@ -107,16 +108,14 @@ grainSlider.addEventListener(
     () => {
 
         grainAmount =
-            parseInt(
-                grainSlider.value
-            );
+            parseInt(grainSlider.value);
 
     }
 );
 
 /*
 ====================
-LIVE CAMERA FILTERS
+LIVE FILTERS
 ====================
 */
 
@@ -255,11 +254,11 @@ async function startCamera() {
 
 /*
 ====================
-MOTION ACCUMULATION
+LONG EXPOSURE
 ====================
 */
 
-function accumulateMotion() {
+function accumulateExposure() {
 
     if (
         video.videoWidth === 0 ||
@@ -268,156 +267,92 @@ function accumulateMotion() {
         return;
     }
 
-    captureCanvas.width =
-        video.videoWidth;
+    if (
+        displayCanvas.width !==
+        video.videoWidth
+    ) {
 
-    captureCanvas.height =
-        video.videoHeight;
+        displayCanvas.width =
+            video.videoWidth;
 
-    displayCanvas.width =
-        video.videoWidth;
+        displayCanvas.height =
+            video.videoHeight;
+    }
 
-    displayCanvas.height =
-        video.videoHeight;
+    /*
+    VERY SLOW FADE
 
-    trailCanvas.width =
-        video.videoWidth;
+    preserves history
+    */
 
-    trailCanvas.height =
-        video.videoHeight;
+    displayCtx.save();
 
-    captureCtx.drawImage(
+    displayCtx.globalCompositeOperation =
+        "source-over";
+
+    displayCtx.fillStyle =
+        `rgba(0,0,0,${1 - persistence})`;
+
+    displayCtx.fillRect(
+        0,
+        0,
+        displayCanvas.width,
+        displayCanvas.height
+    );
+
+    displayCtx.restore();
+
+    /*
+    Add new frame
+    */
+
+    displayCtx.save();
+
+    displayCtx.filter =
+        `
+        grayscale(100%)
+        blur(${exposureBlur}px)
+        `;
+
+    displayCtx.globalCompositeOperation =
+        "screen";
+
+    displayCtx.globalAlpha =
+        exposureStrength;
+
+    displayCtx.drawImage(
         video,
         0,
         0,
-        captureCanvas.width,
-        captureCanvas.height
+        displayCanvas.width,
+        displayCanvas.height
     );
 
-    const currentFrame =
-        captureCtx.getImageData(
-            0,
-            0,
-            captureCanvas.width,
-            captureCanvas.height
-        );
-
-    if (!previousFrame) {
-
-        previousFrame =
-            currentFrame;
-
-        return;
-    }
-
-    const curr =
-        currentFrame.data;
-
-    const prev =
-        previousFrame.data;
-
-    const motionCanvas =
-        document.createElement("canvas");
-
-    motionCanvas.width =
-        captureCanvas.width;
-
-    motionCanvas.height =
-        captureCanvas.height;
-
-    const motionCtx =
-        motionCanvas.getContext("2d");
-
-    const motionData =
-        motionCtx.createImageData(
-            captureCanvas.width,
-            captureCanvas.height
-        );
-
-    const mask =
-        motionData.data;
-
-    for (
-        let i = 0;
-        i < curr.length;
-        i += 4
-    ) {
-
-        const diff =
-            Math.abs(curr[i] - prev[i]) +
-            Math.abs(curr[i + 1] - prev[i + 1]) +
-            Math.abs(curr[i + 2] - prev[i + 2]);
-
-        if (diff > 12) {
-
-            mask[i] = 255;
-            mask[i + 1] = 255;
-            mask[i + 2] = 255;
-            mask[i + 3] = 255;
-        }
-    }
-
-    motionCtx.putImageData(
-        motionData,
-        0,
-        0
-    );
-
-    /*
-    ACCUMULATE INTO TRAIL LAYER
-    */
-
-    trailCtx.save();
-
-    trailCtx.globalCompositeOperation =
-        "screen";
-
-    trailCtx.globalAlpha =
-        ghostVisibility * 0.25;
-
-    trailCtx.filter =
-        `blur(${ghostBlur}px)`;
-
-    trailCtx.drawImage(
-        motionCanvas,
-        0,
-        0
-    );
-
-    trailCtx.restore();
-
-    previousFrame =
-        currentFrame;
+    displayCtx.restore();
 }
 
 /*
 ====================
-FINAL COMPOSITE
+FINAL IMAGE
 ====================
 */
 
 function freezeResult() {
 
-    displayCtx.clearRect(
-        0,
-        0,
-        displayCanvas.width,
-        displayCanvas.height
-    );
-
     /*
-    Draw trails FIRST
+    Draw final body
     */
 
-    displayCtx.drawImage(
-        trailCanvas,
-        0,
-        0
-    );
+    displayCtx.save();
 
-    /*
-    Draw body SECOND
-    */
+    displayCtx.globalAlpha = 0.9;
+
+    displayCtx.filter =
+        `
+        grayscale(100%)
+        contrast(${contrastSlider.value}%)
+        brightness(${brightnessSlider.value}%)
+        `;
 
     displayCtx.drawImage(
         video,
@@ -427,8 +362,10 @@ function freezeResult() {
         displayCanvas.height
     );
 
+    displayCtx.restore();
+
     /*
-    VIGNETTE
+    Vignette
     */
 
     const vignette =
@@ -436,11 +373,12 @@ function freezeResult() {
 
             displayCanvas.width / 2,
             displayCanvas.height / 2,
-            displayCanvas.width * 0.15,
+            displayCanvas.width * 0.12,
 
             displayCanvas.width / 2,
             displayCanvas.height / 2,
             displayCanvas.width * 0.80
+
         );
 
     vignette.addColorStop(
@@ -480,13 +418,17 @@ captureBtn.addEventListener(
     "click",
     () => {
 
-        previousFrame = null;
+        displayCanvas.width =
+            video.videoWidth;
 
-        trailCtx.clearRect(
+        displayCanvas.height =
+            video.videoHeight;
+
+        displayCtx.clearRect(
             0,
             0,
-            trailCanvas.width,
-            trailCanvas.height
+            displayCanvas.width,
+            displayCanvas.height
         );
 
         countdownValue = 10;
@@ -498,8 +440,8 @@ captureBtn.addEventListener(
 
         captureInterval =
             setInterval(
-                accumulateMotion,
-                60
+                accumulateExposure,
+                33
             );
 
         countdownInterval =
@@ -515,11 +457,11 @@ captureBtn.addEventListener(
                 ) {
 
                     clearInterval(
-                        countdownInterval
+                        captureInterval
                     );
 
                     clearInterval(
-                        captureInterval
+                        countdownInterval
                     );
 
                     freezeResult();
@@ -551,15 +493,6 @@ resetBtn.addEventListener(
             captureInterval
         );
 
-        previousFrame = null;
-
-        trailCtx.clearRect(
-            0,
-            0,
-            trailCanvas.width,
-            trailCanvas.height
-        );
-
         displayCtx.clearRect(
             0,
             0,
@@ -580,7 +513,6 @@ resetBtn.addEventListener(
 
         captureBtn.disabled =
             false;
-
     }
 );
 
