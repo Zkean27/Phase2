@@ -1,30 +1,43 @@
 ﻿<!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport"
-          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+          content="width=device-width,
+                 initial-scale=1.0,
+                 viewport-fit=cover">
 
-    <title>Victorian Spirit Camera</title>
+    <title>
+        Soul Exposure Camera
+    </title>
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet"
+          href="style.css">
+
 </head>
 
 <body>
 
-    <div id="camera-container">
+    <div id="app">
 
-        <video id="camera-view"
+        <video id="camera"
                autoplay
                playsinline
-               muted></video>
+               muted>
+        </video>
 
-        <canvas id="display-canvas"></canvas>
+        <canvas id="trail-canvas"></canvas>
 
-        <canvas id="capture-canvas"></canvas>
-
-        <!-- NEW GRAIN OVERLAY -->
         <canvas id="grain-canvas"></canvas>
+
+        <div id="vignette"></div>
+
+        <div id="countdown">
+            10
+        </div>
 
         <div id="controls-panel">
 
@@ -35,7 +48,7 @@
             <div id="controls-content">
 
                 <label>
-                    Motion Memory
+                    Soul Memory
                     <input id="memory-slider"
                            type="range"
                            min="1"
@@ -44,21 +57,21 @@
                 </label>
 
                 <label>
-                    Ghost Visibility
+                    Soul Visibility
                     <input id="visibility-slider"
                            type="range"
                            min="1"
                            max="100"
-                           value="35">
+                           value="50">
                 </label>
 
                 <label>
-                    Ghost Blur
+                    Soul Blur
                     <input id="blur-slider"
                            type="range"
                            min="0"
                            max="20"
-                           value="6">
+                           value="8">
                 </label>
 
                 <label>
@@ -85,19 +98,21 @@
                            type="range"
                            min="0"
                            max="100"
-                           value="20">
+                           value="25">
+                </label>
+
+                <label>
+                    Vignette
+                    <input id="vignette-slider"
+                           type="range"
+                           min="0"
+                           max="100"
+                           value="75">
                 </label>
 
             </div>
 
         </div>
-
-        <div id="zoom-controls">
-            <button id="zoom-in">+</button>
-            <button id="zoom-out">−</button>
-        </div>
-
-        <div id="countdown">10</div>
 
         <div id="button-bar">
 
@@ -109,6 +124,10 @@
                 RESET
             </button>
 
+            <button id="save-btn">
+                SAVE
+            </button>
+
         </div>
 
     </div>
@@ -116,4 +135,5 @@
     <script src="script.js"></script>
 
 </body>
+
 </html>
