@@ -1,11 +1,17 @@
+/*
+====================
+ELEMENTS
+====================
+*/
+
 const video =
-    document.getElementById("camera-view");
+    document.getElementById("camera");
 
-const displayCanvas =
-    document.getElementById("display-canvas");
+const trailCanvas =
+    document.getElementById("trail-canvas");
 
-const displayCtx =
-    displayCanvas.getContext("2d");
+const trailCtx =
+    trailCanvas.getContext("2d");
 
 const grainCanvas =
     document.getElementById("grain-canvas");
@@ -13,20 +19,29 @@ const grainCanvas =
 const grainCtx =
     grainCanvas.getContext("2d");
 
+const countdown =
+    document.getElementById("countdown");
+
 const captureBtn =
     document.getElementById("capture-btn");
 
 const resetBtn =
     document.getElementById("reset-btn");
 
-const countdownDisplay =
-    document.getElementById("countdown");
+const saveBtn =
+    document.getElementById("save-btn");
 
 const controlsToggle =
     document.getElementById("controls-toggle");
 
 const controlsContent =
     document.getElementById("controls-content");
+
+/*
+====================
+SLIDERS
+====================
+*/
 
 const memorySlider =
     document.getElementById("memory-slider");
@@ -46,23 +61,141 @@ const brightnessSlider =
 const grainSlider =
     document.getElementById("grain-slider");
 
+const vignetteSlider =
+    document.getElementById("vignette-slider");
+
+/*
+====================
+VALUES
+====================
+*/
+
 let stream = null;
+
+let previousFrame = null;
+
+let trailDecay = 0.015;
+
+const motionCanvas =
+    document.createElement("canvas");
+
+const motionCtx =
+    motionCanvas.getContext("2d");
 
 let countdownValue = 10;
 
 let countdownInterval = null;
 
-let captureInterval = null;
+let isCapturing = false;
 
-let grainAmount = 20;
+let soulMemory = 50;
+let soulVisibility = 50;
+let soulBlur = 8;
+
+let contrastValue = 120;
+let brightnessValue = 100;
+
+let grainAmount = 25;
+let vignetteAmount = 75;
 
 /*
-LONG EXPOSURE SETTINGS
+====================
+CAMERA
+====================
 */
 
-let exposureStrength = 0.05;
-let exposureBlur = 8;
-let persistence = 0.97;
+async function startCamera() {
+
+    try {
+
+        stream =
+            await navigator.mediaDevices.getUserMedia({
+
+                video: {
+                    facingMode: {
+                        ideal: "environment"
+                    }
+                },
+
+                audio: false
+
+            });
+
+        video.srcObject = stream;
+
+    }
+
+    catch (err) {
+
+        console.error(err);
+
+    }
+
+}
+
+/*
+====================
+RESIZE
+====================
+*/
+
+function resizeCanvases() {
+
+    trailCanvas.width =
+        window.innerWidth;
+
+    trailCanvas.height =
+        window.innerHeight;
+
+    grainCanvas.width =
+        window.innerWidth;
+
+    grainCanvas.height =
+        window.innerHeight;
+
+    motionCanvas.width =
+        window.innerWidth;
+
+    motionCanvas.height =
+        window.innerHeight;
+
+
+}
+
+window.addEventListener(
+    "resize",
+    resizeCanvases
+);
+
+/*
+====================
+CONTROLS
+====================
+*/
+
+controlsToggle.addEventListener(
+    "click",
+    () => {
+
+        if (
+            controlsContent.style.display ===
+            "block"
+        ) {
+
+            controlsContent.style.display =
+                "none";
+
+        }
+
+        else {
+
+            controlsContent.style.display =
+                "block";
+
+        }
+
+    }
+);
 
 /*
 ====================
@@ -74,11 +207,10 @@ memorySlider.addEventListener(
     "input",
     () => {
 
-        const value =
-            parseInt(memorySlider.value);
-
-        persistence =
-            0.90 + (value / 100) * 0.09;
+        soulMemory =
+            parseInt(
+                memorySlider.value
+            );
 
     }
 );
@@ -87,8 +219,10 @@ visibilitySlider.addEventListener(
     "input",
     () => {
 
-        exposureStrength =
-            (visibilitySlider.value / 100) * 0.15;
+        soulVisibility =
+            parseInt(
+                visibilitySlider.value
+            );
 
     }
 );
@@ -97,8 +231,38 @@ blurSlider.addEventListener(
     "input",
     () => {
 
-        exposureBlur =
-            parseInt(blurSlider.value);
+        soulBlur =
+            parseInt(
+                blurSlider.value
+            );
+
+    }
+);
+
+contrastSlider.addEventListener(
+    "input",
+    () => {
+
+        contrastValue =
+            parseInt(
+                contrastSlider.value
+            );
+
+        updateCameraFilter();
+
+    }
+);
+
+brightnessSlider.addEventListener(
+    "input",
+    () => {
+
+        brightnessValue =
+            parseInt(
+                brightnessSlider.value
+            );
+
+        updateCameraFilter();
 
     }
 );
@@ -108,36 +272,62 @@ grainSlider.addEventListener(
     () => {
 
         grainAmount =
-            parseInt(grainSlider.value);
+            parseInt(
+                grainSlider.value
+            );
+
+    }
+);
+
+vignetteSlider.addEventListener(
+    "input",
+    () => {
+
+        vignetteAmount =
+            parseInt(
+                vignetteSlider.value
+            );
+
+        updateVignette();
 
     }
 );
 
 /*
 ====================
-LIVE FILTERS
+FILTERS
 ====================
 */
 
-function updateLiveCameraFilters() {
+function updateCameraFilter() {
 
     video.style.filter =
         `
         grayscale(100%)
-        contrast(${contrastSlider.value}%)
-        brightness(${brightnessSlider.value}%)
+        contrast(${contrastValue}%)
+        brightness(${brightnessValue}%)
         `;
+
 }
 
-contrastSlider.addEventListener(
-    "input",
-    updateLiveCameraFilters
-);
+function updateVignette() {
 
-brightnessSlider.addEventListener(
-    "input",
-    updateLiveCameraFilters
-);
+    const strength =
+        vignetteAmount / 100;
+
+    document
+        .getElementById("vignette")
+        .style.background =
+
+        `
+        radial-gradient(
+            circle,
+            rgba(0,0,0,0) 45%,
+            rgba(0,0,0,${strength}) 100%
+        )
+        `;
+
+}
 
 /*
 ====================
@@ -146,12 +336,6 @@ GRAIN
 */
 
 function generateGrain() {
-
-    grainCanvas.width =
-        window.innerWidth;
-
-    grainCanvas.height =
-        window.innerHeight;
 
     const imageData =
         grainCtx.createImageData(
@@ -177,6 +361,7 @@ function generateGrain() {
 
         data[i + 3] =
             grainAmount;
+
     }
 
     grainCtx.putImageData(
@@ -184,228 +369,23 @@ function generateGrain() {
         0,
         0
     );
+
 }
 
-/*
-====================
-CONTROLS
-====================
-*/
+function flashButton(button) {
 
-controlsToggle.addEventListener(
-    "click",
-    () => {
-
-        if (
-            controlsContent.style.display ===
-            "block"
-        ) {
-
-            controlsContent.style.display =
-                "none";
-
-        } else {
-
-            controlsContent.style.display =
-                "block";
-
-        }
-
-    }
-);
-
-/*
-====================
-CAMERA
-====================
-*/
-
-async function startCamera() {
-
-    try {
-
-        stream =
-            await navigator.mediaDevices.getUserMedia({
-
-                video: {
-                    facingMode: {
-                        ideal: "environment"
-                    }
-                },
-
-                audio: false
-
-            });
-
-    } catch {
-
-        stream =
-            await navigator.mediaDevices.getUserMedia({
-
-                video: true,
-                audio: false
-
-            });
-
-    }
-
-    video.srcObject = stream;
-}
-
-/*
-====================
-LONG EXPOSURE
-====================
-*/
-
-function accumulateExposure() {
-
-    if (
-        video.videoWidth === 0 ||
-        video.videoHeight === 0
-    ) {
-        return;
-    }
-
-    if (
-        displayCanvas.width !==
-        video.videoWidth
-    ) {
-
-        displayCanvas.width =
-            video.videoWidth;
-
-        displayCanvas.height =
-            video.videoHeight;
-    }
-
-    /*
-    VERY SLOW FADE
-
-    preserves history
-    */
-
-    displayCtx.save();
-
-    displayCtx.globalCompositeOperation =
-        "source-over";
-
-    displayCtx.fillStyle =
-        `rgba(0,0,0,${1 - persistence})`;
-
-    displayCtx.fillRect(
-        0,
-        0,
-        displayCanvas.width,
-        displayCanvas.height
+    button.classList.add(
+        "button-flash"
     );
 
-    displayCtx.restore();
+    setTimeout(() => {
 
-    /*
-    Add new frame
-    */
-
-    displayCtx.save();
-
-    displayCtx.filter =
-        `
-        grayscale(100%)
-        blur(${exposureBlur}px)
-        `;
-
-    displayCtx.globalCompositeOperation =
-        "screen";
-
-    displayCtx.globalAlpha =
-        exposureStrength;
-
-    displayCtx.drawImage(
-        video,
-        0,
-        0,
-        displayCanvas.width,
-        displayCanvas.height
-    );
-
-    displayCtx.restore();
-}
-
-/*
-====================
-FINAL IMAGE
-====================
-*/
-
-function freezeResult() {
-
-    /*
-    Draw final body
-    */
-
-    displayCtx.save();
-
-    displayCtx.globalAlpha = 0.9;
-
-    displayCtx.filter =
-        `
-        grayscale(100%)
-        contrast(${contrastSlider.value}%)
-        brightness(${brightnessSlider.value}%)
-        `;
-
-    displayCtx.drawImage(
-        video,
-        0,
-        0,
-        displayCanvas.width,
-        displayCanvas.height
-    );
-
-    displayCtx.restore();
-
-    /*
-    Vignette
-    */
-
-    const vignette =
-        displayCtx.createRadialGradient(
-
-            displayCanvas.width / 2,
-            displayCanvas.height / 2,
-            displayCanvas.width * 0.12,
-
-            displayCanvas.width / 2,
-            displayCanvas.height / 2,
-            displayCanvas.width * 0.80
-
+        button.classList.remove(
+            "button-flash"
         );
 
-    vignette.addColorStop(
-        0,
-        "rgba(0,0,0,0)"
-    );
+    }, 200);
 
-    vignette.addColorStop(
-        1,
-        "rgba(0,0,0,.85)"
-    );
-
-    displayCtx.fillStyle =
-        vignette;
-
-    displayCtx.fillRect(
-        0,
-        0,
-        displayCanvas.width,
-        displayCanvas.height
-    );
-
-    video.style.display =
-        "none";
-
-    displayCanvas.style.display =
-        "block";
 }
 
 /*
@@ -417,39 +397,29 @@ CAPTURE
 captureBtn.addEventListener(
     "click",
     () => {
-
-        displayCanvas.width =
-            video.videoWidth;
-
-        displayCanvas.height =
-            video.videoHeight;
-
-        displayCtx.clearRect(
-            0,
-            0,
-            displayCanvas.width,
-            displayCanvas.height
+        flashButton(
+            captureBtn
         );
+
+
+        if (isCapturing) return;
+
+        isCapturing =
+            true;
+        captureBtn.textContent =
+            "CAPTURING";
 
         countdownValue = 10;
 
-        countdownDisplay.textContent =
+        countdown.textContent =
             countdownValue;
-
-        captureBtn.disabled = true;
-
-        captureInterval =
-            setInterval(
-                accumulateExposure,
-                33
-            );
 
         countdownInterval =
             setInterval(() => {
 
                 countdownValue--;
 
-                countdownDisplay.textContent =
+                countdown.textContent =
                     countdownValue;
 
                 if (
@@ -457,17 +427,14 @@ captureBtn.addEventListener(
                 ) {
 
                     clearInterval(
-                        captureInterval
-                    );
-
-                    clearInterval(
                         countdownInterval
                     );
 
-                    freezeResult();
-
-                    captureBtn.disabled =
+                    isCapturing =
                         false;
+                    captureBtn.textContent =
+                        "CAPTURE";
+
                 }
 
             }, 1000);
@@ -484,37 +451,154 @@ RESET
 resetBtn.addEventListener(
     "click",
     () => {
+        flashButton(
+            resetBtn
+        );
 
         clearInterval(
             countdownInterval
         );
 
-        clearInterval(
-            captureInterval
-        );
-
-        displayCtx.clearRect(
-            0,
-            0,
-            displayCanvas.width,
-            displayCanvas.height
-        );
+        isCapturing =
+            false;
 
         countdownValue = 10;
 
-        countdownDisplay.textContent =
+        countdown.textContent =
             "10";
+        captureBtn.textContent =
+            "CAPTURE";
 
-        video.style.display =
-            "block";
+        trailCtx.clearRect(
+            0,
+            0,
+            trailCanvas.width,
+            trailCanvas.height
+        );
 
-        displayCanvas.style.display =
-            "none";
-
-        captureBtn.disabled =
-            false;
     }
 );
+
+/*
+====================
+SAVE
+====================
+*/
+
+saveBtn.addEventListener(
+    "click",
+    () => {
+
+        alert(
+            "Save function coming next."
+        );
+
+    }
+);
+
+function animate() {
+
+    requestAnimationFrame(
+        animate
+    );
+
+    if (!isCapturing) {
+        return;
+    }
+
+    trailCtx.fillStyle =
+        "rgba(0,0,0,0.005)";
+
+    trailCtx.fillRect(
+        0,
+        0,
+        trailCanvas.width,
+        trailCanvas.height
+    );
+
+    motionCtx.drawImage(
+        video,
+        0,
+        0,
+        motionCanvas.width,
+        motionCanvas.height
+    );
+
+    const currentFrame =
+        motionCtx.getImageData(
+            0,
+            0,
+            motionCanvas.width,
+            motionCanvas.height
+        );
+
+    if (!previousFrame) {
+
+        previousFrame =
+            currentFrame;
+
+        return;
+
+    }
+
+    const curr =
+        currentFrame.data;
+
+    const prev =
+        previousFrame.data;
+
+    let changedPixels = 0;
+
+
+    for (
+        let i = 0;
+        i < curr.length;
+        i += 32
+    )
+    {
+
+        const diff =
+            Math.abs(curr[i] - prev[i]) +
+            Math.abs(curr[i + 1] - prev[i + 1]) +
+            Math.abs(curr[i + 2] - prev[i + 2]);
+
+        if (diff > 45) {
+
+            changedPixels++;
+
+            const pixel =
+                i / 4;
+
+            const x =
+                pixel %
+                motionCanvas.width;
+
+            const y =
+                Math.floor(
+                    pixel /
+                    motionCanvas.width
+                );
+
+            trailCtx.fillStyle =
+                "rgba(255,255,255,0.8)";
+
+            trailCtx.fillRect(
+                x,
+                y,
+                2,
+                2
+            );
+
+        }
+
+    }
+
+
+
+    previousFrame =
+        currentFrame;
+
+}
 
 /*
 ====================
@@ -522,7 +606,11 @@ START
 ====================
 */
 
-updateLiveCameraFilters();
+resizeCanvases();
+
+updateCameraFilter();
+
+updateVignette();
 
 setInterval(
     generateGrain,
@@ -530,3 +618,5 @@ setInterval(
 );
 
 startCamera();
+
+animate();
